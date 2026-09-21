@@ -1,0 +1,26 @@
+# Eclipse
+.metadata/
+.recommenders/
+.settings/
+.classpath
+.project
+
+# Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Logs
+*.log
+
+# Environment / secrets
+.env
+*.env
+
+# OS
+.DS_Store
+Thumbs.db
