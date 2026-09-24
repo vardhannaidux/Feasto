@@ -8,8 +8,6 @@ import com.klef.sdp.orderservice.dto.MenuItemValidationResponse;
 
 @FeignClient(name = "restaurant-service")
 public interface RestaurantClient {
-
     @GetMapping("/menu-item/{menuItemId}/validate")
-    MenuItemValidationResponse validateMenuItem(
-            @PathVariable Long menuItemId);
+    MenuItemValidationResponse validateMenuItem( @PathVariable Long menuItemId);
 }

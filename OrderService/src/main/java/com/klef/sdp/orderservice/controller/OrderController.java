@@ -24,11 +24,8 @@ public class OrderController {
 
     // Create Order
     @PostMapping
-    public ResponseEntity<OrderResponse> createOrder(
-            @Valid @RequestBody CreateOrderRequest request) {
-
+    public ResponseEntity<OrderResponse> createOrder( @Valid @RequestBody CreateOrderRequest request) {
         OrderResponse order = orderService.createOrder(request);
-
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(order);
