@@ -9,8 +9,6 @@ import com.klef.sdp.orderservice.dto.PaymentResponse;
 
 @FeignClient(name = "payment-service")
 public interface PaymentClient {
-
     @PostMapping("/payment/create")
-    PaymentResponse createPayment(
-            @RequestBody PaymentRequest request);
+    PaymentResponse createPayment( @RequestBody PaymentRequest request);
 }
