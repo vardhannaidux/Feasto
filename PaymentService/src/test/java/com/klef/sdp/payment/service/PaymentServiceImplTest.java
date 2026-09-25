@@ -108,16 +108,11 @@ class PaymentServiceImplTest {
     @Test
     void getByIdReturnsExistingPayment() {
 
-        Payment payment = Payment.builder()
-                .paymentId(1L)
-                .orderId(100L)
-                .amount(BigDecimal.valueOf(250.0))
-                .paymentMethod(PaymentMethod.UPI)
-                .status(PaymentStatus.PENDING)
-                .transactionReference("TXN-12345678")
-                .createdAt(LocalDateTime.now())
-                .updatedAt(LocalDateTime.now())
-                .build();
+        Payment payment = createPayment(
+                1L,
+                100L,
+                PaymentStatus.PENDING
+        );
 
         when(repository.findById(1L))
                 .thenReturn(Optional.of(payment));
@@ -150,16 +145,11 @@ class PaymentServiceImplTest {
     @Test
     void getByOrderIdReturnsPaymentList() {
 
-        Payment payment = Payment.builder()
-                .paymentId(1L)
-                .orderId(100L)
-                .amount(BigDecimal.valueOf(250.0))
-                .paymentMethod(PaymentMethod.UPI)
-                .status(PaymentStatus.PENDING)
-                .transactionReference("TXN-12345678")
-                .createdAt(LocalDateTime.now())
-                .updatedAt(LocalDateTime.now())
-                .build();
+        Payment payment = createPayment(
+                1L,
+                100L,
+                PaymentStatus.PENDING
+        );
 
         when(repository.findByOrderId(100L))
                 .thenReturn(List.of(payment));
@@ -177,5 +167,158 @@ class PaymentServiceImplTest {
                 PaymentStatus.PENDING,
                 list.get(0).getStatus()
         );
+    }
+
+    @Test
+    void markSuccessChangesPendingPaymentToSuccess() {
+
+        Payment payment = createPayment(
+                1L,
+                100L,
+                PaymentStatus.PENDING
+        );
+
+        when(repository.findById(1L))
+                .thenReturn(Optional.of(payment));
+
+        when(repository.save(any(Payment.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        PaymentResponse response = service.markSuccess(1L);
+
+        assertEquals(PaymentStatus.SUCCESS, response.getStatus());
+        verify(repository).save(payment);
+    }
+
+    @Test
+    void markFailedChangesPendingPaymentToFailed() {
+
+        Payment payment = createPayment(
+                2L,
+                101L,
+                PaymentStatus.PENDING
+        );
+
+        when(repository.findById(2L))
+                .thenReturn(Optional.of(payment));
+
+        when(repository.save(any(Payment.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        PaymentResponse response = service.markFailed(2L);
+
+        assertEquals(PaymentStatus.FAILED, response.getStatus());
+        verify(repository).save(payment);
+    }
+
+    @Test
+    void refundChangesSuccessfulPaymentToRefunded() {
+
+        Payment payment = createPayment(
+                3L,
+                102L,
+                PaymentStatus.SUCCESS
+        );
+
+        when(repository.findById(3L))
+                .thenReturn(Optional.of(payment));
+
+        when(repository.save(any(Payment.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        PaymentResponse response = service.refund(3L);
+
+        assertEquals(PaymentStatus.REFUNDED, response.getStatus());
+        verify(repository).save(payment);
+    }
+
+    @Test
+    void cannotMarkSuccessfulPaymentAsFailed() {
+
+        Payment payment = createPayment(
+                4L,
+                103L,
+                PaymentStatus.SUCCESS
+        );
+
+        when(repository.findById(4L))
+                .thenReturn(Optional.of(payment));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.markFailed(4L)
+        );
+    }
+
+    @Test
+    void cannotRefundPendingPayment() {
+
+        Payment payment = createPayment(
+                5L,
+                104L,
+                PaymentStatus.PENDING
+        );
+
+        when(repository.findById(5L))
+                .thenReturn(Optional.of(payment));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.refund(5L)
+        );
+    }
+
+    @Test
+    void cannotRefundFailedPayment() {
+
+        Payment payment = createPayment(
+                6L,
+                105L,
+                PaymentStatus.FAILED
+        );
+
+        when(repository.findById(6L))
+                .thenReturn(Optional.of(payment));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.refund(6L)
+        );
+    }
+
+    @Test
+    void cannotMarkRefundedPaymentAsSuccess() {
+
+        Payment payment = createPayment(
+                7L,
+                106L,
+                PaymentStatus.REFUNDED
+        );
+
+        when(repository.findById(7L))
+                .thenReturn(Optional.of(payment));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.markSuccess(7L)
+        );
+    }
+
+    private Payment createPayment(
+            Long paymentId,
+            Long orderId,
+            PaymentStatus status
+    ) {
+
+        return Payment.builder()
+                .paymentId(paymentId)
+                .orderId(orderId)
+                .amount(BigDecimal.valueOf(250.0))
+                .paymentMethod(PaymentMethod.UPI)
+                .status(status)
+                .transactionReference("TXN-12345678")
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .build();
     }
 }

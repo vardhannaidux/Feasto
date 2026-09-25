@@ -12,4 +12,10 @@ public interface PaymentService {
     PaymentResponse getById(Long paymentId);
 
     List<PaymentResponse> getByOrderId(Long orderId);
+
+    PaymentResponse markSuccess(Long paymentId);
+
+    PaymentResponse markFailed(Long paymentId);
+
+    PaymentResponse refund(Long paymentId);
 }

@@ -43,9 +43,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     public PaymentResponse getById(Long paymentId) {
 
-        Payment payment = repository.findById(paymentId)
-                .orElseThrow(() -> new PaymentNotFoundException(
-                        "Payment not found with id: " + paymentId));
+        Payment payment = findPayment(paymentId);
 
         return mapToResponse(payment);
     }
@@ -57,6 +55,65 @@ public class PaymentServiceImpl implements PaymentService {
                 .stream()
                 .map(this::mapToResponse)
                 .toList();
+    }
+
+    @Override
+    public PaymentResponse markSuccess(Long paymentId) {
+
+        Payment payment = findPayment(paymentId);
+
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            throw new IllegalStateException(
+                    "Only pending payments can be marked as successful"
+            );
+        }
+
+        payment.setStatus(PaymentStatus.SUCCESS);
+        payment.setUpdatedAt(LocalDateTime.now());
+
+        return mapToResponse(repository.save(payment));
+    }
+
+    @Override
+    public PaymentResponse markFailed(Long paymentId) {
+
+        Payment payment = findPayment(paymentId);
+
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            throw new IllegalStateException(
+                    "Only pending payments can be marked as failed"
+            );
+        }
+
+        payment.setStatus(PaymentStatus.FAILED);
+        payment.setUpdatedAt(LocalDateTime.now());
+
+        return mapToResponse(repository.save(payment));
+    }
+
+    @Override
+    public PaymentResponse refund(Long paymentId) {
+
+        Payment payment = findPayment(paymentId);
+
+        if (payment.getStatus() != PaymentStatus.SUCCESS) {
+            throw new IllegalStateException(
+                    "Only successful payments can be refunded"
+            );
+        }
+
+        payment.setStatus(PaymentStatus.REFUNDED);
+        payment.setUpdatedAt(LocalDateTime.now());
+
+        return mapToResponse(repository.save(payment));
+    }
+
+    private Payment findPayment(Long paymentId) {
+
+        return repository.findById(paymentId)
+                .orElseThrow(() -> new PaymentNotFoundException(
+                        "Payment not found with id: " + paymentId
+                ));
     }
 
     private String generateTransactionReference() {
