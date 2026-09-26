@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -19,6 +20,7 @@ import com.klef.sdp.payment.entity.PaymentMethod;
 public class PaymentRequest {
 
     @NotNull(message = "Order ID is required")
+    @Positive(message = "Order ID must be greater than zero")
     private Long orderId;
 
     @NotNull(message = "Amount is required")
