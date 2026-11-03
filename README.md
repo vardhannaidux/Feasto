@@ -56,7 +56,13 @@ The customer selects a menu item and quantity, but never supplies the authoritat
 
 ## Security
 
-User Service implements JWT-based stateless authentication, BCrypt password hashing, and role-based access control for `CUSTOMER`, `REGIONAL_MANAGER`, and `SUPER_ADMIN`. The other services do not currently define matching security configuration.
+All business services use the JWT issued by User Service for stateless authentication. Send it on protected requests as:
+
+```text
+Authorization: Bearer <JWT_TOKEN>
+```
+
+Restaurant, Order, and Payment Services validate the same signing secret and reject missing, invalid, or expired tokens with HTTP 401. Role checks use `CUSTOMER`, `REGIONAL_MANAGER`, and `SUPER_ADMIN`; customer order access is restricted to the `userId` in the JWT, while payment lookups are privileged to avoid identifier-based data disclosure. Order Service forwards the bearer token on its existing Restaurant and Payment OpenFeign calls.
 
 ## API documentation
 

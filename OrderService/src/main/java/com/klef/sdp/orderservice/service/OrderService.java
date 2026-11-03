@@ -6,6 +6,10 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import com.klef.sdp.orderservice.dto.CreateOrderRequest;
 import com.klef.sdp.orderservice.dto.OrderItemRequest;
@@ -27,6 +31,7 @@ import com.klef.sdp.orderservice.exception.OrderNotFoundException;
 import com.klef.sdp.orderservice.repository.OrderItemRepository;
 import com.klef.sdp.orderservice.repository.OrderRepository;
 import com.klef.sdp.orderservice.repository.OrderStatusHistoryRepository;
+import com.klef.sdp.orderservice.security.JwtUserDetails;
 
 import lombok.RequiredArgsConstructor;
 
@@ -43,6 +48,8 @@ public class OrderService {
     // create order method
     @Transactional
     public OrderResponse createOrder(CreateOrderRequest request) {
+
+        ensureCustomerOwnsUserId(request.getUserId());
 
         BigDecimal totalAmount = BigDecimal.ZERO;
 
@@ -63,14 +70,12 @@ public class OrderService {
                     .validateMenuItem(itemRequest.getItemId());
 
             if (!request.getRestaurantId().equals(
-                    menuItem.getRestaurantId())) {
-                throw new IllegalArgumentException(
-                        "Menu item does not belong to the selected restaurant");
+                menuItem.getRestaurantId())) {
+         throw new IllegalArgumentException("Menu item does not belong to the selected restaurant");
             }
 
             if (!Boolean.TRUE.equals(menuItem.getAvailable())) {
-                throw new IllegalArgumentException(
-                        "Menu item is not available: "
+                throw new IllegalArgumentException("Menu item is not available: "
                                 + menuItem.getName());
             }
 
@@ -132,12 +137,14 @@ public class OrderService {
                 .orElseThrow(() ->
                         new OrderNotFoundException("Order not found: " + orderId));
 
+        ensureCanAccessOrder(order);
         return toOrderResponse(order);
     }
 
     // get order by user id
     public List<OrderResponse> getOrdersByUserId(Long userId) {
 
+        ensureCustomerOwnsUserId(userId);
         return orderRepository.findByUserId(userId)
                 .stream()
                 .map(this::toOrderResponse)
@@ -165,9 +172,10 @@ public class OrderService {
     // get orders by tracking
     public List<OrderTrackingResponse> getOrderTracking(Long orderId) {
 
-        orderRepository.findById(orderId)
+        Order order = orderRepository.findById(orderId)
                 .orElseThrow(() ->
                         new OrderNotFoundException("Order not found: " + orderId));
+        ensureCanAccessOrder(order);
 
         return orderStatusHistoryRepository
                 .findByOrderOrderIdOrderByChangedAtAsc(orderId)
@@ -189,6 +197,8 @@ public class OrderService {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() ->
                         new OrderNotFoundException("Order not found: " + orderId));
+
+        ensureManagerOrAdmin();
 
         OrderStatus currentStatus = order.getStatus();
 
@@ -251,6 +261,8 @@ public class OrderService {
                 .orElseThrow(() ->
                         new OrderNotFoundException("Order not found: " + orderId));
 
+        ensureCanAccessOrder(order);
+
         if (order.getStatus() != OrderStatus.PLACED
                 && order.getStatus() != OrderStatus.CONFIRMED) {
 
@@ -273,6 +285,51 @@ public class OrderService {
         orderStatusHistoryRepository.save(history);
 
         return toOrderResponse(savedOrder);
+    }
+
+    private void ensureCustomerOwnsUserId(Long userId)
+    {
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication != null
+                && hasRole(authentication, "ROLE_CUSTOMER")) {
+            if (!(authentication.getPrincipal() instanceof JwtUserDetails user)
+                    || user.getUserId() == null
+                    || !user.getUserId().equals(userId)) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Customers can access only their own orders");
+            }
+        }
+    }
+
+    private void ensureCanAccessOrder(Order order)
+    {
+        ensureCustomerOwnsUserId(order.getUserId());
+    }
+
+    private void ensureManagerOrAdmin()
+    {
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication != null
+                && !hasRole(authentication, "ROLE_REGIONAL_MANAGER")
+                && !hasRole(authentication, "ROLE_SUPER_ADMIN")) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only managers and administrators can update orders");
+        }
+    }
+
+    private boolean hasRole(
+            Authentication authentication,
+            String role) {
+        return authentication.getAuthorities()
+                .stream()
+                .anyMatch(authority ->
+                        authority.getAuthority().equalsIgnoreCase(role));
     }
 
     // convert order entity into order response DTO
