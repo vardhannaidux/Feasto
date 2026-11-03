@@ -146,6 +146,16 @@ class OrderServiceTest {
         assertNotNull(response);
         assertEquals(OrderStatus.PAYMENT_FAILED, response.getStatus());
     }
+    @Test
+    void rejectsZeroQuantity() {
+        when(restaurantClient.validateMenuItem(1L))
+                .thenReturn(menuItem(1L, 1L, 250.0, true));
+
+        assertThrows(IllegalArgumentException.class, () -> orderService
+                .createOrder(request(1L, new OrderItemRequest(1L, 0))));
+
+        verify(paymentClient, never()).createPayment(any(PaymentRequest.class));
+    }
 
     @Test
     void rejectsMenuItemFromAnotherRestaurant() {
@@ -168,12 +178,23 @@ class OrderServiceTest {
 
         verify(paymentClient, never()).createPayment(any(PaymentRequest.class));
     }
+    @Test
+    void rejectsZeroQuantity() {
+        when(restaurantClient.validateMenuItem(1L))
+                .thenReturn(menuItem(1L, 1L, 250.0, true));
+
+        assertThrows(IllegalArgumentException.class, () -> orderService
+                .createOrder(request(1L, new OrderItemRequest(1L, 0))));
+
+        verify(paymentClient, never()).createPayment(any(PaymentRequest.class));
+    }
 
     @Test
     void orderItemRequestDoesNotExposePrice() {
         assertFalse(List.of(OrderItemRequest.class.getDeclaredFields()).stream()
                 .anyMatch(field -> field.getName().equals("price")));
     }
+    
 
     private CreateOrderRequest request(Long restaurantId,
             OrderItemRequest... items) {
