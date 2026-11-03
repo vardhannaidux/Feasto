@@ -28,6 +28,16 @@ Restaurant Service is the source of truth for a menu item's restaurant ownership
 
 The service persists restaurants and menu items in its own PostgreSQL database. Menu items have a restaurant relationship and are validated here rather than from Order Service's database.
 
+## Security
+
+Protected endpoints require the User Service JWT:
+
+```text
+Authorization: Bearer <JWT_TOKEN>
+```
+
+Restaurant and menu administration requires `SUPER_ADMIN` or `REGIONAL_MANAGER`. Read and menu-validation endpoints require a valid token.
+
 ## Run
 
 Configure its PostgreSQL properties, start Eureka Server, then run with Java 21:

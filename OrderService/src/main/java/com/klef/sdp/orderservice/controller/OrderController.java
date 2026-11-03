@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import com.klef.sdp.orderservice.dto.CreateOrderRequest;
@@ -24,6 +25,7 @@ public class OrderController {
 
     // Create Order
     @PostMapping
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<OrderResponse> createOrder( @Valid @RequestBody CreateOrderRequest request) {
         OrderResponse order = orderService.createOrder(request);
         return ResponseEntity
@@ -33,6 +35,7 @@ public class OrderController {
 
     // Get Order by ID
     @GetMapping("/{orderId}")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'REGIONAL_MANAGER', 'SUPER_ADMIN')")
     public ResponseEntity<OrderResponse> getOrderById(
             @PathVariable Long orderId) {
 
@@ -41,6 +44,7 @@ public class OrderController {
 
     // Get orders of a user
     @GetMapping("/user/{userId}")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'REGIONAL_MANAGER', 'SUPER_ADMIN')")
     public ResponseEntity<List<OrderResponse>> getOrdersByUserId(
             @PathVariable Long userId) {
 
@@ -51,6 +55,7 @@ public class OrderController {
 
     // Get orders of a restaurant
     @GetMapping("/restaurant/{restaurantId}")
+    @PreAuthorize("hasAnyRole('REGIONAL_MANAGER', 'SUPER_ADMIN')")
     public ResponseEntity<List<OrderResponse>> getOrdersByRestaurantId(
             @PathVariable Long restaurantId) {
 
@@ -61,6 +66,7 @@ public class OrderController {
 
     // Get orders by status
     @GetMapping("/status/{status}")
+    @PreAuthorize("hasAnyRole('REGIONAL_MANAGER', 'SUPER_ADMIN')")
     public ResponseEntity<List<OrderResponse>> getOrdersByStatus(
             @PathVariable OrderStatus status) {
 
@@ -71,6 +77,7 @@ public class OrderController {
 
     // Update order status
     @PatchMapping("/{orderId}/status")
+    @PreAuthorize("hasAnyRole('REGIONAL_MANAGER', 'SUPER_ADMIN')")
     public ResponseEntity<OrderResponse> updateOrderStatus(
             @PathVariable Long orderId,
             @RequestParam OrderStatus status) {
@@ -82,6 +89,7 @@ public class OrderController {
 
     // Cancel order
     @PatchMapping("/{orderId}/cancel")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<OrderResponse> cancelOrder(
             @PathVariable Long orderId) {
 
@@ -92,6 +100,7 @@ public class OrderController {
 
     // Get order tracking
     @GetMapping("/{orderId}/tracking")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'REGIONAL_MANAGER', 'SUPER_ADMIN')")
     public ResponseEntity<List<OrderTrackingResponse>> getOrderTracking(
             @PathVariable Long orderId) {
 

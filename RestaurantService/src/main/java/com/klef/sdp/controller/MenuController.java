@@ -3,6 +3,7 @@ package com.klef.sdp.controller;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -33,6 +34,7 @@ public class MenuController {
 
     // ADD MENU ITEM
     @PostMapping("/restaurant/{restaurantId}/menu")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'REGIONAL_MANAGER')")
     public ResponseEntity<MenuItemResponse> create(
             @PathVariable Long restaurantId,
             @RequestBody @Valid MenuItemRequest request) {
@@ -86,6 +88,7 @@ public class MenuController {
 
     // UPDATE MENU ITEM
     @PutMapping("/menu-item/{menuItemId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'REGIONAL_MANAGER')")
     public ResponseEntity<MenuItemResponse> update(
             @PathVariable Long menuItemId,
             @RequestBody @Valid MenuItemRequest request) {
@@ -98,6 +101,7 @@ public class MenuController {
 
     // DELETE MENU ITEM
     @DeleteMapping("/menu-item/{menuItemId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'REGIONAL_MANAGER')")
     public ResponseEntity<Void> delete(
             @PathVariable Long menuItemId) {
 
@@ -111,6 +115,7 @@ public class MenuController {
     // UPDATE AVAILABILITY
     @PatchMapping(
             "/menu-item/{menuItemId}/availability")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'REGIONAL_MANAGER')")
     public ResponseEntity<MenuItemResponse>
             updateAvailability(
                     @PathVariable Long menuItemId,

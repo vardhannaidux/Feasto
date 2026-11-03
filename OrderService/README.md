@@ -84,6 +84,16 @@ Order Status
 - Each total is calculated with Restaurant Service's current price; a client-supplied `price` is not part of the request DTO or Swagger schema.
 - Payment Service receives the calculated `totalAmount`, never an amount from the customer.
 
+## Security
+
+Protected endpoints require the User Service JWT:
+
+```text
+Authorization: Bearer <JWT_TOKEN>
+```
+
+Customers can create, view, track, cancel, and list only their own orders. Regional managers and super administrators handle operational order queries and status changes. The existing Feign calls forward the incoming bearer token.
+
 ## Run and API documentation
 
 Configure the Order Service PostgreSQL connection, start Eureka, Restaurant Service, and Payment Service, then use Java 21:

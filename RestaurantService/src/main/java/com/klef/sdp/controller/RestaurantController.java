@@ -3,6 +3,7 @@ package com.klef.sdp.controller;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,6 +31,7 @@ public class RestaurantController {
     }
 
     @PostMapping("/create")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'REGIONAL_MANAGER')")
     public ResponseEntity<RestaurantResponse> create( @RequestBody @Valid RestaurantRequest request) {
         RestaurantResponse response =service.create(request);
         return ResponseEntity
@@ -68,6 +70,7 @@ public class RestaurantController {
     }
 
     @PutMapping("/{restaurantId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'REGIONAL_MANAGER')")
     public ResponseEntity<RestaurantResponse> update(
             @PathVariable Long restaurantId,
             @RequestBody @Valid RestaurantRequest request) {
@@ -77,6 +80,7 @@ public class RestaurantController {
     }
 
     @DeleteMapping("/{restaurantId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'REGIONAL_MANAGER')")
     public ResponseEntity<Void> delete(
             @PathVariable Long restaurantId) {
 

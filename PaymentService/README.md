@@ -105,6 +105,16 @@ Payments are stored in PostgreSQL table `payments` using the `Payment` JPA entit
 | `GET` | `/payment/{paymentId}` | None | `PaymentResponse` (HTTP 200) | Retrieves payment details by payment ID |
 | `GET` | `/payment/order/{orderId}` | None | `List<PaymentResponse>` (HTTP 200) | Retrieves all payment records for an order ID |
 
+## Security
+
+Protected endpoints require the User Service JWT:
+
+```text
+Authorization: Bearer <JWT_TOKEN>
+```
+
+Payment creation is allowed for `CUSTOMER`; payment lookup is restricted to `REGIONAL_MANAGER` and `SUPER_ADMIN` so customers cannot read another customer's payment by changing an identifier.
+
 ## Technologies
 
 - Java 21

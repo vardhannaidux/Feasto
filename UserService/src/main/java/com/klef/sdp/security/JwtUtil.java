@@ -60,6 +60,14 @@ public class JwtUtil
         UserDetails userDetails
     )
     {
+        return generateToken(userDetails, null);
+    }
+
+    public String generateToken(
+        UserDetails userDetails,
+        Long userId
+    )
+    {
         Map<String, Object> claims =
                 new HashMap<>();
 
@@ -72,6 +80,11 @@ public class JwtUtil
                     .next()
                     .getAuthority()
             );
+        }
+
+        if (userId != null)
+        {
+            claims.put("userId", userId);
         }
 
         return Jwts.builder()

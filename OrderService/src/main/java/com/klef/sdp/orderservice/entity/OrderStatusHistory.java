@@ -22,7 +22,6 @@ import lombok.*;
 @Entity
 @Table(name = "order_status_history")
 public class OrderStatusHistory {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long historyId;
@@ -35,5 +34,4 @@ public class OrderStatusHistory {
     private OrderStatus status;
 
     private LocalDateTime changedAt;
-
 }

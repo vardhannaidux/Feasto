@@ -144,7 +144,10 @@ public class UserServiceImpl implements UserService
                 loadUserByUsername(user.getEmail());
 
         String token =
-                jwtUtil.generateToken(userDetails);
+                jwtUtil.generateToken(
+                        userDetails,
+                        user.getId()
+                );
 
         return LoginResponse.builder()
                 .token(token)
