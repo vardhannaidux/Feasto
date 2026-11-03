@@ -59,6 +59,13 @@ public class OrderService {
 
         for (OrderItemRequest itemRequest : request.getItems()) {
 
+            // Validate quantity
+            if (itemRequest.getQuantity() <= 0) {
+                throw new IllegalArgumentException(
+                        "Quantity must be greater than zero");
+            }
+
+            // Validate menu item
             MenuItemValidationResponse menuItem = restaurantClient
                     .validateMenuItem(itemRequest.getItemId());
 
