@@ -32,4 +32,12 @@ build/
 ### VS Code ###
 .vscode/
 .DS_Store
-PaymentService/bin/
+backend/PaymentService/bin/
+.env
+*.env
+!.env.example
+*.tar
+.env.production
+deployment/.env*
+!deployment/.env.production.example
+deployment/dist/
