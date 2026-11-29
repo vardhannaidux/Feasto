@@ -1,103 +1,202 @@
-# Feasto
+# Feasto — Backend Microservices Platform
 
-## Project overview
+## 1. Project Overview
 
-Feasto is a multi-restaurant ordering system split into independently deployable Spring Boot services. It separates identities, restaurant and menu ownership, order lifecycle, payment recording, request routing, and service discovery.
+Feasto is a multi-restaurant food ordering backend built as six independently deployable Spring Boot microservices. It separates identity management, restaurant and menu ownership, order lifecycle orchestration, payment processing, API gateway routing, and service discovery behind clean HTTP/REST and OpenFeign service boundaries.
 
-## Problem statement
+## 2. Problem Statement
 
-A multi-restaurant platform must let its services evolve independently without allowing one service to directly read another service's data. Feasto addresses the engineering problem of coordinating user management, restaurant/menu management, ordering, and payments through service discovery and service-to-service APIs while preserving ownership boundaries.
+A multi-restaurant ordering platform must allow each domain (users, restaurants/menus, orders, payments) to evolve and scale independently without allowing one service to read another service's database directly. Feasto solves this by enforcing strict service-level data ownership, validating every menu item and price server-side via OpenFeign, securing inter-service and client calls with stateless JWT and internal service headers, and synchronizing payment outcomes reliably with Razorpay.
 
-## Objectives
-
-- Keep user, restaurant/menu, order, and payment data in their owning services.
-- Route external requests through one gateway and resolve services through Eureka.
-- Validate an order against the restaurant that owns the menu item.
-- Calculate every order amount on the server using the current menu price.
-
-## Architecture
+## 3. Backend Architecture
 
 ```text
-Client -> API Gateway -> User Service
-                      -> Restaurant Service
-                      -> Order Service -> Restaurant Service (Feign validation)
-                                       -> Payment Service (Feign payment)
-All services <-> Eureka Server
+                        +------------------------+
+                        |     Eureka Server      |
+                        |      (Port 8761)       |
+                        +-----------+------------+
+                                    ^
+          +-------------------------+-------------------------+
+          |                         |                         |
+          v                         v                         v
++-------------------+     +-------------------+     +-------------------+
+|   API Gateway     |     |   User Service    |     | Restaurant Service|
+|   (Port 8080)     |     |   (Port 8081)     |     |   (Port 8082)     |
++---------+---------+     +-------------------+     +---------+---------+
+          |                                                   ^
+          +-----------------------+                           | OpenFeign
+                                  v                           |
+                        +-------------------+                 |
+                        |   Order Service   |-----------------+
+                        |   (Port 8083)     |
+                        +---------+---------+
+                                  |
+                                  | OpenFeign (bidirectional sync)
+                                  v
+                        +-------------------+     +-------------------+
+                        |  Payment Service  |---->|   Razorpay API    |
+                        |   (Port 8084)     |     | (Orders/Refunds/  |
+                        +-------------------+     |     Webhooks)     |
+                                                  +-------------------+
 ```
 
-## Service responsibilities
+## 4. Microservices Responsibilities
 
-| Service | Responsibility | Database |
-| --- | --- | --- |
-| User Service | Registration, login, user profiles, roles, regional access rules | User Service PostgreSQL database |
-| Restaurant Service | Restaurants, menus, food search, availability, menu validation | Restaurant Service PostgreSQL database |
-| Order Service | Order creation, item snapshots, status and tracking | Order Service PostgreSQL database |
-| Payment Service | Payment records and lookup by payment or order | Payment Service PostgreSQL database |
-| API Gateway | External route entry point | None |
-| Eureka Server | Service registry | None configured |
+| Service | Port | Responsibility | Documentation |
+| --- | --- | --- | --- |
+| **EurekaService** | `8761` | Service registry and health/discovery server | — |
+| **APIGateway** | `8080` | External Spring Cloud Gateway entry point routing `/auth/**`, `/users/**`, `/user/**`, `/restaurant/**`, `/menu-item/**`, `/orders/**`, `/payment/**`, `/payments/**` | [API Docs](documentation/API_DOCUMENTATION.md) |
+| **UserService** | `8081` | Registration, login, JWT issuance, user profiles, role-based & regional access | [Security](documentation/SECURITY.md) |
+| **RestaurantService** | `8082` | Restaurant CRUD, menu items, search, availability toggle, authoritative price validation | [API Docs](documentation/API_DOCUMENTATION.md) |
+| **OrderService** | `8083` | Order placement, server-side price snapshot, status tracking, cancellation, payment status sync | [Database Schema](documentation/DATABASE_SCHEMA.md) |
+| **PaymentService** | `8084` | Razorpay order creation, HMAC-SHA256 signature verification, webhook ingestion, refunds, audit trail | [API Docs](documentation/API_DOCUMENTATION.md) |
 
-## Database ownership
+## 5. Technology Stack
 
-Each business service owns its own PostgreSQL data. Services communicate by HTTP APIs; they do not access another service's database directly.
+- **Language & Runtime**: Java 21, Spring Boot
+- **Service Discovery & Routing**: Spring Cloud Netflix Eureka, Spring Cloud Gateway (WebFlux)
+- **Inter-Service Communication**: Spring Cloud OpenFeign
+- **Security**: Spring Security, Stateless JWT (`jjwt`), BCrypt password hashing, internal service secret header (`X-Internal-Service-Secret`)
+- **Database & Migrations**: PostgreSQL (Supabase PostgreSQL in production), Spring Data JPA / Hibernate, Flyway (PaymentService)
+- **Payments**: Razorpay Java SDK (`com.razorpay:razorpay-java`)
+- **API Documentation**: Springdoc OpenAPI (`/swagger-ui/index.html`, `/v3/api-docs`)
+- **Testing**: JUnit 5, Mockito, Spring Boot Test (`MockMvc`)
+- **Containerization**: Docker multi-stage builds (`maven:3.9.9-eclipse-temurin-21` + `eclipse-temurin:21-jdk`), Docker Compose
 
-## Inter-service communication and order workflow
+## 6. Eureka Service Discovery
 
-Order Service uses OpenFeign service names resolved by Eureka. During `POST /orders`, it validates every item through Restaurant Service's `GET /menu-item/{menuItemId}/validate`, receives the current menu price and availability, calculates the order total, stores item-price snapshots, and sends that server-calculated amount to Payment Service.
+All business services and the API Gateway register with `EurekaService` (`8761`). Services resolve one another by logical service ID (`user-service`, `restaurant-service`, `order-service`, `payment-service`) rather than hardcoded hostnames, using `lb://` URIs in `APIGateway` and `@FeignClient` names in `OrderService` and `PaymentService`.
 
-```text
-Customer -> Gateway -> Order Service -> Restaurant validation/price
-                                      -> save order -> Payment Service
-                                      -> update order status from payment result
+## 7. API Gateway
+
+`APIGateway` (`8080`) exposes a single external entry point and routes requests to downstream services discovered via Eureka:
+- `/users/**`, `/user/**`, `/auth/**` → `lb://user-service`
+- `/restaurant/**`, `/menu-item/**` → `lb://restaurant-service`
+- `/orders/**` → `lb://order-service`
+- `/payment/**`, `/payments/**` → `lb://payment-service`
+
+## 8. JWT Authentication
+
+`UserService` issues signed JWT tokens on `/auth/login` and `/auth/register`. Downstream services (`RestaurantService`, `OrderService`, `PaymentService`) validate the shared `JWT_SECRET` via stateless `JwtFilter` chains and reject missing, invalid, or expired bearer tokens with HTTP `401`. `OrderService` forwards the caller's `Authorization` bearer token on OpenFeign calls to `RestaurantService` and `PaymentService`.
+
+## 9. Role-Based Authorization
+
+Feasto enforces three roles (`CUSTOMER`, `REGIONAL_MANAGER`, `SUPER_ADMIN`):
+- **Customers** can register, manage their own profile, browse restaurants/menus, place and track their own orders, and initiate/verify payments for their own orders.
+- **Regional Managers** can manage restaurants/menus, view restaurant orders, and update order statuses.
+- **Super Admins** have full administrative access across users, restaurants, orders, payments, and refunds.
+
+## 10. Supabase PostgreSQL Integration
+
+Each business microservice persists to its own PostgreSQL schema/database via Spring Data JPA. In production, services connect to Supabase PostgreSQL using `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` supplied via environment variables (no credentials are baked into images).
+
+## 11. Restaurant Management
+
+`RestaurantService` (`8082`) is the authoritative owner of restaurant profiles and menu items:
+- Create, list, filter by location, update, and delete restaurants (`/restaurant/**`).
+- Create, list, search (`/menu-item/search`), update, toggle availability (`PATCH /menu-item/{menuItemId}/availability`), and validate menu items (`/menu-item/{menuItemId}/validate`).
+
+## 12. Order Lifecycle
+
+During `POST /orders`, `OrderService` (`8083`) never trusts client-supplied prices:
+1. Validates every menu item and its ownership/availability against `RestaurantService` via OpenFeign (`/menu-item/{menuItemId}/validate`).
+2. Computes the authoritative total from current menu prices and persists `Order` and `OrderItem` price snapshots.
+3. Initiates payment with `PaymentService` via OpenFeign (`/payment/create`).
+4. Records status transitions in `OrderStatusHistory` (`GET /orders/{orderId}/tracking`, `PATCH /orders/{orderId}/status`, `PATCH /orders/{orderId}/cancel`).
+
+## 13. Razorpay Payment Integration
+
+`PaymentService` (`8084`) integrates with the Razorpay Java SDK (`RazorpayGatewayImpl`):
+- `POST /payment/initiate` and `POST /payment/create` create a Razorpay Order and persist a `Payment` record (`razorpayOrderId`, `amount`, `currency`, `status`).
+- `POST /payment/verify` verifies the HMAC-SHA256 `razorpay_signature` (`razorpay_order_id|razorpay_payment_id`) against `RAZORPAY_KEY_SECRET`, marks the payment `SUCCESS`, and notifies `OrderService` via `OrderClient` using `X-Internal-Service-Secret`.
+- `POST /payment/fail` records failed payment attempts and syncs failure state to `OrderService`.
+
+## 14. Payment Webhooks
+
+`POST /payment/webhook` accepts Razorpay webhook callbacks (`X-Razorpay-Signature`), verifies the webhook HMAC-SHA256 signature against `RAZORPAY_WEBHOOK_SECRET`, deduplicates events in `PaymentWebhookEvent` for idempotency, updates `Payment` status, and synchronizes `OrderService`.
+
+## 15. Refund Functionality
+
+`POST /payment/{paymentId}/refund` issues full or partial refunds through Razorpay, persists an audit record in `RefundRecord` (`RefundStatus`), updates `Payment` state, and exposes refund history via `GET /payment/{paymentId}/refunds` and `GET /payment/order/{orderId}/refunds`.
+
+## 16. Docker Deployment
+
+Production Dockerfiles for all six services live under `deployment/backend/` and are orchestrated by [deployment/docker-compose.yml](deployment/docker-compose.yml).
+
+```bash
+cp deployment/.env.production.example deployment/.env.production
+# Populate database, JWT, internal secret, and Razorpay credentials in deployment/.env.production
+docker compose --env-file deployment/.env.production -f deployment/docker-compose.yml up -d --build
 ```
 
-## Important business rule
+See [deployment/README.md](deployment/README.md) for architecture support (`linux/amd64` and `linux/arm64`), health checks, and verification commands.
 
-The customer selects a menu item and quantity, but never supplies the authoritative food price. Restaurant Service is the source of truth for current menu price, ownership, and availability. Order Service stores the returned price as a historical snapshot so later menu changes do not alter completed orders.
+## 17. Local Execution Instructions
 
-## Security
+With **Java 21** and PostgreSQL configured for each service:
 
-All business services use the JWT issued by User Service for stateless authentication. Send it on protected requests as:
+```bash
+# 1. Start Eureka Server first
+cd backend/EurekaService && ./mvnw spring-boot:run
 
-```text
-Authorization: Bearer <JWT_TOKEN>
+# 2. Start business services and API Gateway (in separate terminals)
+cd backend/UserService && ./mvnw spring-boot:run
+cd backend/RestaurantService && ./mvnw spring-boot:run
+cd backend/OrderService && ./mvnw spring-boot:run
+cd backend/PaymentService && ./mvnw spring-boot:run
+cd backend/APIGateway && ./mvnw spring-boot:run
 ```
 
-Restaurant, Order, and Payment Services validate the same signing secret and reject missing, invalid, or expired tokens with HTTP 401. Role checks use `CUSTOMER`, `REGIONAL_MANAGER`, and `SUPER_ADMIN`; customer order access is restricted to the `userId` in the JWT, while payment lookups are privileged to avoid identifier-based data disclosure. Order Service forwards the bearer token on its existing Restaurant and Payment OpenFeign calls.
+## 18. Testing Instructions
 
-## API documentation
+Run Maven tests independently for each microservice:
 
-The services include Springdoc OpenAPI dependencies. Their Swagger UI is available at each running service's `/swagger-ui/index.html` path. The order-create schema exposes `itemId` and `quantity`, not a client price.
+```bash
+for svc in EurekaService APIGateway UserService RestaurantService OrderService PaymentService; do
+  echo "=== Testing $svc ==="
+  (cd "backend/$svc" && ./mvnw test)
+done
+```
 
-## Testing
+---
 
-Order Service contains JUnit/Mockito tests for authoritative-price calculations, multiple items, restaurant ownership rejection, unavailable-item rejection, and absence of `price` from the request DTO. Existing test sources are present in the other services.
-
-## Technology stack
-
-Java 21, Spring Boot, Spring Data JPA, PostgreSQL, Spring Cloud Netflix Eureka, OpenFeign, Spring Cloud Gateway, Springdoc OpenAPI, Lombok, JWT and Spring Security (User Service).
-
-## Project structure
+## Project Structure
 
 ```text
 Feasto/
-  UserService/  RestaurantService/  OrderService/  PaymentService/
-  APIGateway/   EurekaService/
+├── backend/
+│   ├── APIGateway/
+│   ├── EurekaService/
+│   ├── UserService/
+│   ├── RestaurantService/
+│   ├── OrderService/
+│   └── PaymentService/
+├── deployment/
+│   ├── backend/
+│   │   ├── api-gateway/Dockerfile
+│   │   ├── eureka/Dockerfile
+│   │   ├── order-service/Dockerfile
+│   │   ├── payment-service/Dockerfile
+│   │   ├── restaurant-service/Dockerfile
+│   │   └── user-service/Dockerfile
+│   ├── .env.production.example
+│   ├── README.md
+│   └── docker-compose.yml
+├── documentation/
+│   ├── architecture/SYSTEM_ARCHITECTURE.md
+│   ├── API_DOCUMENTATION.md
+│   ├── DATABASE_SCHEMA.md
+│   └── SECURITY.md
+├── .dockerignore
+├── .gitignore
+└── README.md
 ```
-
-## How to run
-
-Configure the PostgreSQL connection values in each business service's `src/main/resources/application.properties`. With Java 21 installed, start Eureka first and then the business services and gateway from their corresponding directories:
-
-```powershell
-.\mvnw.cmd spring-boot:run
-```
-
-Configured ports are Eureka `8761`, Gateway `8080`, User `8081`, Restaurant `8082`, Order `8083`, and Payment `8084`.
 
 ## Team
-- 2400030388 — Akshith Pola
-- 2400030016 — Jayana Anjani Pavan Vardhan Naidu
-- 2400031969 — Y. Pavan Kalyan
+
+- `2400030388` — Akshith Pola
+- `2400030016` — Jayana Anjani Pavan Vardhan Naidu
+- `2400031969` — Y. Pavan Kalyan
 
 ## Mentor
 
